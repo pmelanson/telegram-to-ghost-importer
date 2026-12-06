@@ -4,7 +4,11 @@ import argparse
 import html
 import json
 import time
+import zipfile
 from pathlib import Path
+
+AUTHOUR_ID = 67
+GHOST_IMAGE_DIR = "content/images/tg-import/"
 
 parser = argparse.ArgumentParser(
     prog="gram-to-ghost",
@@ -21,34 +25,54 @@ parser.add_argument(
 parser.add_argument(
     "--telegram_json",
     default="result.json",
-    help="Name of the Telegram JSON export, within telegram_export_dir")
+    help="Name of the Telegram JSON export, within telegram_export_dir",
+)
 
-parser.add_argument("-o",
-                    "--output",
-                    help="Where to write output, stdout if not specified")
 parser.add_argument(
-    "-v",
+    "-o",
+    "--output",
+    default="gram-to-ghost-import.zip",
+    help="Where to write output zip file of post JSON and images.",
+)
+parser.add_argument(
     "--ghost-version",
     default="6.67.0",
     help="Ghost version this is valid for, to be written in metadata",
 )
 
-parser.add_argument("--visibility",
-                    default="public",
-                    help="Visibility for all posts. [public|members|paid]")
-parser.add_argument("--publish",
-                    action=argparse.BooleanOptionalAction,
-                    help="Whether to automatically publish all posts.")
+parser.add_argument(
+    "-v",
+    "--verbose",
+    action=argparse.BooleanOptionalAction,
+    help=
+    "Whether to tee formatted JSON of Ghost posts to be imported, to stdout.",
+)
+
+parser.add_argument(
+    "--visibility",
+    default="public",
+    help="Visibility for all posts. [public|members|paid]",
+)
+parser.add_argument(
+    "--publish",
+    action=argparse.BooleanOptionalAction,
+    help="Whether to automatically publish all posts.",
+)
 
 parser.add_argument(
     "--authour_name",
     required=True,
-    help="Plaintext name of authour to be associated with all posts.")
-parser.add_argument("--authour_slug",
-                    required=True,
-                    help="Slug of authour to be associated with all posts.")
-parser.add_argument("--authour_email",
-                    help="Email of authour to be associated with all posts.")
+    help="Plaintext name of authour to be associated with all posts.",
+)
+parser.add_argument(
+    "--authour_slug",
+    required=True,
+    help="Slug of authour to be associated with all posts.",
+)
+parser.add_argument(
+    "--authour_email",
+    help="Email of authour to be associated with all posts.",
+)
 
 
 def _tg_text_to_html(texts: str | list) -> str:
@@ -104,8 +128,7 @@ def _tg_text_to_html(texts: str | list) -> str:
 
 def _tg_photo(tg_photo_reference: str) -> str:
     # "photos/photoname" -> "content/images/tg-import/photoname"
-    return tg_photo_reference.replace('photos/', 'content/images/tg-import/',
-                                      1)
+    return tg_photo_reference.replace("photos/", GHOST_IMAGE_DIR, 1)
 
 
 def _message_to_post(tg_message: dict) -> dict:
@@ -134,7 +157,6 @@ def _message_to_post(tg_message: dict) -> dict:
 def main() -> int:
     # TODO: write Contributing.md
     args = parser.parse_args()
-    AUTHOUR_ID = 67
 
     tg_json_path = Path(args.telegram_export_dir) / args.telegram_json
 
@@ -200,11 +222,22 @@ def main() -> int:
         "author_id": AUTHOUR_ID
     } for p in ghost_posts]
 
-    if args.output:
-        with Path(args.output).open('w') as f:
-            json.dump(f)
-    else:
+    if args.verbose:
         print(json.dumps(ghost_export, indent=2))
+
+    tg_photos_path = Path(args.telegram_export_dir) / "photos"
+    assert (tg_photos_path.is_dir())
+
+    # Add JSON and all photos to a ZIP for import to Ghost
+    with zipfile.ZipFile(args.output, "w",
+                         compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("posts.json", json.dumps(ghost_export))
+        zf.mkdir(GHOST_IMAGE_DIR)
+        for tg_photo in tg_photos_path.iterdir():
+            zf.write(tg_photos_path / tg_photo.name,
+                     arcname=Path(GHOST_IMAGE_DIR) / tg_photo.name)
+
+    return 0
 
 
 if __name__ == "__main__":
