@@ -29,7 +29,7 @@ parser.add_argument(
     "ChatExport_date, get this from Desktop Telegram, triple dot menu in a chat",
 )
 parser.add_argument(
-    "authour-email",
+    "authour_email",
     help="Email of authour to be associated with all posts.",
 )
 
@@ -150,18 +150,20 @@ class GhostPost:
     REFERENCED_MEDIA: typing.ClassVar[set[str]] = set()
     REFERENCED_FILES: typing.ClassVar[set[str]] = set()
 
-    def __init__(self, tg_message: dict, visibility: str):
+    def __init__(self, tg_message: dict, visibility: str, publish: bool):
         self._post_repr = {
             "id": tg_message["id"],
             "title": f"Post {tg_message['id']}",
             "slug": f"tg-{tg_message['id']}",
             "html": _tg_text_to_html(tg_message["text"]),
             "type": "post",
-            "status": "draft",
+            "status": "published" if publish else "draft",
             "created_at": tg_message["date"],
             "visibility": visibility,
         }
 
+        if "reply_to_message_id" in tg_message:
+            self._post_repr["html"] = (f"""[in reply to Post {tg_message["reply_to_message_id"]}""" + self._post_repr["html"])
         if "edited" in tg_message:
             self._post_repr["edited"] = tg_message["edited"]
         if "photo" in tg_message:
@@ -205,8 +207,8 @@ class GhostPost:
                     thumbnail,
                     GhostPost._register_tg_media(thumbnail, is_thumbnail=True))
                 self._try_add_banner(thumb_path)
-                assert(width is not None)
-                assert(height is not None)
+                assert width is not None
+                assert height is not None
                 self._post_repr["html"] = (textwrap.dedent(f"""\
                     <figure class="kg-card kg-video-card kg-width-regular" data-kg-thumbnail="{thumb_path}">
                       <div class="kg-video-container">
@@ -301,10 +303,11 @@ def main() -> int:
                 ghost_posts[-1].add_media(tg_message["thumbnail"],
                                           tg_message["thumbnail"])
         elif tg_message["type"] == "message":
-            ghost_posts.append(GhostPost(tg_message, args.visibility))
+            ghost_posts.append(GhostPost(tg_message, args.visibility, args.publish))
         
-    last_channel_name = args.authour_name
-    assert(last_channel_name is not None, "Couldn't find a channel name? Please set one with --authour_name")
+    if args.authour_name is not None:
+        last_channel_name = args.authour_name
+    assert last_channel_name is not None, "Couldn't find a channel name? Please set one with --authour_name"
 
     ghost_export = {
         "meta": {
@@ -316,7 +319,7 @@ def main() -> int:
             "users": [{
                 "id": AUTHOUR_ID,
                 "name": last_channel_name,
-                "slug": last_channel_name.lower(),
+                "slug": last_channel_name.lower().replace(" ", "-").replace("'", ""),
                 "email": args.authour_email,
                 "roles": ["Author"],
             }],
