@@ -20,6 +20,7 @@ parser = argparse.ArgumentParser(
     description=
     "Convert telegram chat export to format readable by Ghost blog universal imports",
     epilog="Yours in solidarity, Moose",
+    formatter_class=argparse.ArgumentDefaultsHelpFormatter,
 )
 
 parser.add_argument(
@@ -27,6 +28,11 @@ parser.add_argument(
     help=
     "ChatExport_date, get this from Desktop Telegram, triple dot menu in a chat",
 )
+parser.add_argument(
+    "authour-email",
+    help="Email of authour to be associated with all posts.",
+)
+
 parser.add_argument(
     "--telegram_json",
     default="result.json",
@@ -73,20 +79,12 @@ parser.add_argument(
 
 parser.add_argument(
     "--authour-name",
-    required=True,
-    help="Plaintext name of authour to be associated with all posts.",
+    help="Plaintext name of authour to be associated with all posts. Defaults to telegram channel name.",
 )
 parser.add_argument(
     "--authour-slug",
-    required=True,
-    help="Slug of authour to be associated with all posts.",
+    help="Slug of authour to be associated with all posts. Defaults to lowercase telegram channel name.",
 )
-parser.add_argument(
-    "--authour-email",
-    required=True,
-    help="Email of authour to be associated with all posts.",
-)
-
 
 def _tg_text_to_html(texts: str | list) -> str:
     # Assumes `text` is either a string, or a list of these text object thingies
@@ -198,10 +196,10 @@ class GhostPost:
         media_path = _tg_to_ghost_media(tg_media, media_type)
         match media_type:
             case GhostPost.MediaType.IMAGE:
-                if not self._try_add_banner(media_path):
-                    self._post_repr["html"] = (
-                        f"""<img src="{media_path}" />""" +
-                        self._post_repr["html"])
+                self._try_add_banner(media_path)
+                self._post_repr["html"] = (
+                    f"""<img src="{media_path}" />""" +
+                    self._post_repr["html"])
             case GhostPost.MediaType.MEDIA:
                 thumb_path = _tg_to_ghost_media(
                     thumbnail,
@@ -225,12 +223,10 @@ class GhostPost:
                 raise ValueError(
                     "I should have dealt with this thumbnail at the top of this function!")
 
-    def _try_add_banner(self, image: Path) -> bool:
+    def _try_add_banner(self, image: Path):
         """Returns whether the banner for this post was added."""
         if "feature_image" not in self._post_repr:
             self._post_repr["feature_image"] = str(image)
-            return True
-        return False
 
     @staticmethod
     def _register_tg_media(tg_file: str,
@@ -277,12 +273,17 @@ def main() -> int:
 
     ghost_posts: list[GhostPost] = []
     last_group_photo: str | None = None
+    last_channel_name: str | None = None
 
     for tg_message in tg_data["messages"]:
         # Adds another post to the end of `ghost_posts`, or modifies the last post
         if (tg_message["type"] == "service"
                 and tg_message["action"] == "edit_group_photo"):
             last_group_photo = tg_message["photo"]
+        elif (tg_message["type"] == "service"
+                and (tg_message["action"] == "edit_group_title"
+                     or tg_message["action"] == "create_channel")):
+            last_channel_name = tg_message["title"]
         elif (tg_message["type"] == "message" and tg_message["text"] == "" and
               len(ghost_posts) > 0  # Only accumulate to last post if it exists
               ):
@@ -301,6 +302,9 @@ def main() -> int:
                                           tg_message["thumbnail"])
         elif tg_message["type"] == "message":
             ghost_posts.append(GhostPost(tg_message, args.visibility))
+        
+    last_channel_name = args.authour_name
+    assert(last_channel_name is not None, "Couldn't find a channel name? Please set one with --authour_name")
 
     ghost_export = {
         "meta": {
@@ -311,8 +315,9 @@ def main() -> int:
             "posts": [],
             "users": [{
                 "id": AUTHOUR_ID,
-                "name": args.authour_name,
-                "slug": args.authour_slug,
+                "name": last_channel_name,
+                "slug": last_channel_name.lower(),
+                "email": args.authour_email,
                 "roles": ["Author"],
             }],
             "posts_authors": [],  # To be filled in with post_ids
@@ -324,8 +329,6 @@ def main() -> int:
         GhostPost.REFERENCED_IMAGES.add(last_group_photo)
         ghost_export["data"]["users"][0]["profile_image"] = str(
             _tg_to_ghost_media(last_group_photo, GhostPost.MediaType.IMAGE))
-    if args.authour_email:
-        ghost_export["data"]["users"][0]["email"] = args.authour_email
 
     ghost_export["data"]["posts"] = [
         ghost_post.as_post() for ghost_post in ghost_posts

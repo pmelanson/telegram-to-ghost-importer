@@ -5,7 +5,7 @@ Convert a telegram chat export to a format importable by Ghost blogs
 No modules beyond the standard library needed! So just:
 
 ```
-$ python3 main.py --authour-email=you@example.com --authour-name Authour --authour-slug authour 'path/to/Telegram Desktop/ChatExport_'
+$ python3 main.py 'path/to/Telegram Desktop/ChatExport_' authour@example.com
 ```
 
 See `--help` for more options.
