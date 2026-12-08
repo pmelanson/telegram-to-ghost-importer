@@ -83,6 +83,7 @@ parser.add_argument(
 )
 parser.add_argument(
     "--authour-email",
+    required=True,
     help="Email of authour to be associated with all posts.",
 )
 
@@ -169,7 +170,9 @@ class GhostPost:
             self.add_media(tg_message["photo"])
         if "file" in tg_message and "thumbnail" in tg_message:
             self.add_media(tg_message["file"],
-                           thumbnail=tg_message["thumbnail"])
+                           thumbnail=tg_message["thumbnail"],
+                           width=tg_message["width"],
+                           height=tg_message["height"])
         elif "file" in tg_message:
             self.add_media(tg_message["file"])
         elif "thumbnail" in tg_message:
@@ -181,7 +184,7 @@ class GhostPost:
     def as_post(self) -> dict:
         return self._post_repr
 
-    def add_media(self, tg_media: str, thumbnail: str | None = None):
+    def add_media(self, tg_media: str, thumbnail: str | None = None, width: int | None = None, height: int | None = None):
         # If passing in a thumbnail, set tg_media = thumbnail
         if tg_media == thumbnail:
             # Trying to add just a thumbnail.
@@ -201,18 +204,26 @@ class GhostPost:
                         self._post_repr["html"])
             case GhostPost.MediaType.MEDIA:
                 thumb_path = _tg_to_ghost_media(
-                    tg_media,
+                    thumbnail,
                     GhostPost._register_tg_media(thumbnail, is_thumbnail=True))
-                self._post_repr["html"] = (
-                    f"""<video controls playsinline preload="metadata" width="640" poster="{thumb_path}">"""
-                    + f"""<source src="{media_path}" type="video/mp4" />""" +
-                    """</video>""" + self._post_repr["html"])
+                self._try_add_banner(thumb_path)
+                assert(width is not None)
+                assert(height is not None)
+                self._post_repr["html"] = (textwrap.dedent(f"""\
+                    <figure class="kg-card kg-video-card kg-width-regular" data-kg-thumbnail="{thumb_path}">
+                      <div class="kg-video-container">
+                        <video src="{media_path}" width="{width}" height="{height}"
+                            playsinline preload="metadata"></video>
+                      </div>
+                    </figure>
+                """)
+                    + self._post_repr["html"])
             case GhostPost.MediaType.FILE:
                 # I haven't run into examples of this yet, so I don't know what the best thing to do here would be
                 pass
             case GhostPost.MediaType.THUMBNAIL:
                 raise ValueError(
-                    "I should have dealt with this thumbnail earlier!")
+                    "I should have dealt with this thumbnail at the top of this function!")
 
     def _try_add_banner(self, image: Path) -> bool:
         """Returns whether the banner for this post was added."""
@@ -280,7 +291,9 @@ def main() -> int:
                 ghost_posts[-1].add_media(tg_message["photo"])
             if "file" in tg_message and "thumbnail" in tg_message:
                 ghost_posts[-1].add_media(tg_message["file"],
-                                          tg_message["thumbnail"])
+                                          tg_message["thumbnail"],
+                                          width=tg_message["width"],
+                                          height=tg_message["height"])
             elif "file" in tg_message:
                 ghost_posts[-1].add_media(tg_message["file"])
             elif "thumbnail" in tg_message:
@@ -358,10 +371,10 @@ def main() -> int:
                                                 GhostPost.MediaType.MEDIA))
 
     print(
-        textwrap.dedent(
-            f"""Zipped and exported {len(ghost_export["data"]["posts"])} posts, with
-        {len(GhostPost.REFERENCED_IMAGES)} images and
-        {len(GhostPost.REFERENCED_MEDIA)} videos!"""))
+        textwrap.dedent(f"""\
+            Zipped and exported {len(ghost_export["data"]["posts"])} posts, with
+            {len(GhostPost.REFERENCED_IMAGES)} images and
+            {len(GhostPost.REFERENCED_MEDIA)} videos!"""))
 
     return 0
 
