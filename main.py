@@ -79,12 +79,15 @@ parser.add_argument(
 
 parser.add_argument(
     "--authour-name",
-    help="Plaintext name of authour to be associated with all posts. Defaults to telegram channel name.",
+    help=
+    "Plaintext name of authour to be associated with all posts. Defaults to telegram channel name.",
 )
 parser.add_argument(
     "--authour-slug",
-    help="Slug of authour to be associated with all posts. Defaults to lowercase telegram channel name.",
+    help=
+    "Slug of authour to be associated with all posts. Defaults to lowercase telegram channel name.",
 )
+
 
 def _tg_text_to_html(texts: str | list) -> str:
     # Assumes `text` is either a string, or a list of these text object thingies
@@ -163,7 +166,9 @@ class GhostPost:
         }
 
         if "reply_to_message_id" in tg_message:
-            self._post_repr["html"] = (f"""[in reply to Post {tg_message["reply_to_message_id"]}""" + self._post_repr["html"])
+            self._post_repr["html"] = (
+                f"""[in reply to Post {tg_message["reply_to_message_id"]}""" +
+                self._post_repr["html"])
         if "edited" in tg_message:
             self._post_repr["edited"] = tg_message["edited"]
         if "photo" in tg_message:
@@ -184,7 +189,11 @@ class GhostPost:
     def as_post(self) -> dict:
         return self._post_repr
 
-    def add_media(self, tg_media: str, thumbnail: str | None = None, width: int | None = None, height: int | None = None):
+    def add_media(self,
+                  tg_media: str,
+                  thumbnail: str | None = None,
+                  width: int | None = None,
+                  height: int | None = None):
         # If passing in a thumbnail, set tg_media = thumbnail
         if tg_media == thumbnail:
             # Trying to add just a thumbnail.
@@ -199,16 +208,16 @@ class GhostPost:
         match media_type:
             case GhostPost.MediaType.IMAGE:
                 self._try_add_banner(media_path)
-                self._post_repr["html"] = (
-                    f"""<img src="{media_path}" />""" +
-                    self._post_repr["html"])
+                self._post_repr["html"] = (f"""<img src="{media_path}" />""" +
+                                           self._post_repr["html"])
             case GhostPost.MediaType.MEDIA:
+                assert thumbnail is not None
+                assert width is not None
+                assert height is not None
                 thumb_path = _tg_to_ghost_media(
                     thumbnail,
                     GhostPost._register_tg_media(thumbnail, is_thumbnail=True))
                 self._try_add_banner(thumb_path)
-                assert width is not None
-                assert height is not None
                 self._post_repr["html"] = (textwrap.dedent(f"""\
                     <figure class="kg-card kg-video-card kg-width-regular" data-kg-thumbnail="{thumb_path}">
                       <div class="kg-video-container">
@@ -216,14 +225,14 @@ class GhostPost:
                             playsinline preload="metadata"></video>
                       </div>
                     </figure>
-                """)
-                    + self._post_repr["html"])
+                """) + self._post_repr["html"])
             case GhostPost.MediaType.FILE:
                 # I haven't run into examples of this yet, so I don't know what the best thing to do here would be
                 pass
             case GhostPost.MediaType.THUMBNAIL:
                 raise ValueError(
-                    "I should have dealt with this thumbnail at the top of this function!")
+                    "I should have dealt with this thumbnail at the top of this function!"
+                )
 
     def _try_add_banner(self, image: Path):
         """Returns whether the banner for this post was added."""
@@ -283,8 +292,8 @@ def main() -> int:
                 and tg_message["action"] == "edit_group_photo"):
             last_group_photo = tg_message["photo"]
         elif (tg_message["type"] == "service"
-                and (tg_message["action"] == "edit_group_title"
-                     or tg_message["action"] == "create_channel")):
+              and (tg_message["action"] == "edit_group_title"
+                   or tg_message["action"] == "create_channel")):
             last_channel_name = tg_message["title"]
         elif (tg_message["type"] == "message" and tg_message["text"] == "" and
               len(ghost_posts) > 0  # Only accumulate to last post if it exists
@@ -303,8 +312,9 @@ def main() -> int:
                 ghost_posts[-1].add_media(tg_message["thumbnail"],
                                           tg_message["thumbnail"])
         elif tg_message["type"] == "message":
-            ghost_posts.append(GhostPost(tg_message, args.visibility, args.publish))
-        
+            ghost_posts.append(
+                GhostPost(tg_message, args.visibility, args.publish))
+
     if args.authour_name is not None:
         last_channel_name = args.authour_name
     assert last_channel_name is not None, "Couldn't find a channel name? Please set one with --authour_name"
@@ -317,10 +327,14 @@ def main() -> int:
         "data": {
             "posts": [],
             "users": [{
-                "id": AUTHOUR_ID,
-                "name": last_channel_name,
-                "slug": last_channel_name.lower().replace(" ", "-").replace("'", ""),
-                "email": args.authour_email,
+                "id":
+                AUTHOUR_ID,
+                "name":
+                last_channel_name,
+                "slug":
+                last_channel_name.lower().replace(" ", "-").replace("'", ""),
+                "email":
+                args.authour_email,
                 "roles": ["Author"],
             }],
             "posts_authors": [],  # To be filled in with post_ids
